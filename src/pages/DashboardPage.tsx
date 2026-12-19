@@ -1,6 +1,11 @@
 import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
-import { getBusiness, updateBusiness, setAuthToken } from "../services/authApi";
+import {
+  describeCaughtError,
+  getBusiness,
+  setAuthToken,
+  updateBusiness,
+} from "../services/authApi";
 import type { AuthUser, PublicBusiness, UpdateBusinessPayload } from "../types";
 import { ItemsSection } from "../components/dashboard/ItemsSection";
 
@@ -22,6 +27,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [businessName, setBusinessName] = useState("");
   const [businessAddress, setBusinessAddress] = useState("");
   const [businessPhone, setBusinessPhone] = useState("");
@@ -67,7 +73,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
         });
       })
       .catch((err) => {
-        console.error("Failed to fetch business:", err);
+        setLoadError(describeCaughtError(err, "Unable to load the business profile"));
       });
 
     return () => {
@@ -131,12 +137,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
       localStorage.setItem("auth_user", JSON.stringify(updatedUser));
       setIsEditing(false);
     } catch (err) {
-      console.error("Failed to update business:", err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to save business profile. Please try again.",
-      );
+      setError(describeCaughtError(err, "Unable to save business profile"));
     } finally {
       setIsSaving(false);
     }
@@ -239,6 +240,15 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
                   Add Item
                 </button>
               </div>
+
+              {loadError && (
+                <div
+                  role="alert"
+                  className="mb-6 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+                >
+                  {loadError}
+                </div>
+              )}
 
               <section className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
                 <div className="flex items-start justify-between gap-4">

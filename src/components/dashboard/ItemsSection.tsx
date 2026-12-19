@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { API_BASE_URL } from "../../services/authApi";
+import { API_BASE_URL, describeCaughtError } from "../../services/authApi";
 import { createItem, listItems } from "../../services/itemApi";
 import type { BusinessItem } from "../../services/itemApi";
 
@@ -48,7 +48,7 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
     try {
       setItems(await listItems());
     } catch (error) {
-      setItemsError(error instanceof Error ? error.message : "Unable to load items.");
+      setItemsError(describeCaughtError(error, "Unable to load items"));
     } finally {
       setItemsLoading(false);
     }
@@ -190,7 +190,7 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
       clearRecordedVideo();
       onOpenChange(false);
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Unable to add item.");
+      setSubmitError(describeCaughtError(error, "Unable to add item"));
     } finally {
       setIsSubmitting(false);
     }

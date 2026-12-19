@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getPublicBusiness } from "../services/authApi";
+import { describeCaughtError, getPublicBusiness } from "../services/authApi";
 import type { PublicBusiness } from "../types";
 
 interface PublicBusinessPageProps {
@@ -24,9 +24,7 @@ export function PublicBusinessPage({ businessId, onNavigate }: PublicBusinessPag
       })
       .catch((err) => {
         if (isCancelled) return;
-        setError(
-          err instanceof Error ? err.message : "Business could not be found.",
-        );
+        setError(describeCaughtError(err, "Unable to load public business"));
       })
       .finally(() => {
         if (!isCancelled) {

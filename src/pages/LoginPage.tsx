@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { AuthLayout } from "../components/auth/AuthLayout";
 import { FormField } from "../components/auth/FormField";
-import { loginUser, setAuthToken } from "../services/authApi";
+import { describeCaughtError, loginUser, setAuthToken } from "../services/authApi";
 
 interface LoginPageProps {
   onNavigate: (path: string) => void;
@@ -33,9 +33,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
       onNavigate("/dashboard");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to sign in. Please try again.",
-      );
+      setError(describeCaughtError(err, "Unable to sign in"));
     } finally {
       setIsSubmitting(false);
     }

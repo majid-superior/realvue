@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { AuthLayout } from "../components/auth/AuthLayout";
 import { FormField } from "../components/auth/FormField";
-import { registerUser, setAuthToken } from "../services/authApi";
+import { describeCaughtError, registerUser, setAuthToken } from "../services/authApi";
 
 interface RegisterPageProps {
   onNavigate: (path: string) => void;
@@ -49,11 +49,7 @@ export function RegisterPage({ onNavigate }: RegisterPageProps) {
 
       onNavigate("/dashboard");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to create account. Please try again.",
-      );
+      setError(describeCaughtError(err, "Unable to create account"));
     } finally {
       setIsSubmitting(false);
     }
