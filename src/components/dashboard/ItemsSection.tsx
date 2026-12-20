@@ -9,13 +9,13 @@ interface ItemsSectionProps {
   onOpenChange: (open: boolean) => void;
 }
 
-function resolveVideoUrl(videoUrl: string): string {
-  if (/^https?:\/\//i.test(videoUrl)) return videoUrl;
+function resolveImageUrl(imageUrl: string): string {
+  if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
   if (API_BASE_URL.startsWith("http")) {
     const apiOrigin = new URL(API_BASE_URL).origin;
-    return `${apiOrigin}${videoUrl.startsWith("/") ? "" : "/"}${videoUrl}`;
+    return `${apiOrigin}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
   }
-  return `${window.location.origin}${videoUrl.startsWith("/") ? "" : "/"}${videoUrl}`;
+  return `${window.location.origin}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 }
 
 export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
@@ -24,22 +24,12 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
   const [itemsError, setItemsError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
-  const [video, setVideo] = useState<Blob | null>(null);
-  const [videoUrl, setVideoUrl] = useState("");
-  const [videoError, setVideoError] = useState<string | null>(null);
+  const [image, setImage] = useState<File | null>(null);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageError, setImageError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
-  const [countdown, setCountdown] = useState(10);
-  const [captureStatus, setCaptureStatus] = useState("");
-  const liveVideoRef = useRef<HTMLVideoElement>(null);
-  const playbackRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const countdownTimerRef = useRef<number | null>(null);
-  const autoStopTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadItems = useCallback(async function loadItems() {
@@ -61,133 +51,80 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
     return () => window.clearTimeout(timer);
   }, [loadItems]);
 
-  function stopStream() {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
+
+  function clearImage() {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    setImageUrl("");
+    setImage(null);
   }
 
-  function clearTimers() {
-    if (countdownTimerRef.current !== null) window.clearInterval(countdownTimerRef.current);
-    if (autoStopTimerRef.current !== null) window.clearTimeout(autoStopTimerRef.current);
-    countdownTimerRef.current = null;
-    autoStopTimerRef.current = null;
-  }
+  async function startCameraCapture() {
+    clearImage();
+    setImageError(null);
 
-  useEffect(() => {
-    return () => {
-      clearTimers();
-      stopStream();
-      if (recorderRef.current && recorderRef.current.state !== "inactive") {
-        recorderRef.current.stop();
-      }
-    };
-  }, []);
-
-  function clearRecordedVideo() {
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
-    setVideoUrl("");
-    setVideo(null);
-  }
-
-  function finishRecording() {
-    const recorder = recorderRef.current;
-    if (recorder && recorder.state !== "inactive") recorder.stop();
-  }
-
-  async function startRecording() {
-    setVideoError(null);
-    setCaptureStatus("");
-    clearRecordedVideo();
-
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setVideoError("Inline recording is unavailable in this browser.");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setImageError("Camera access is unavailable in this browser.");
       fileInputRef.current?.click();
       return;
     }
 
     try {
-      stopStream();
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (liveVideoRef.current) {
-        liveVideoRef.current.srcObject = stream;
-        await liveVideoRef.current.play();
-      }
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const track = stream.getVideoTracks()[0];
+      const imageCapture = new ImageCapture(track);
 
-      chunksRef.current = [];
-      const preferredType = ["video/webm;codecs=vp9", "video/webm", "video/mp4"]
-        .find((type) => MediaRecorder.isTypeSupported(type));
-      const recorder = preferredType
-        ? new MediaRecorder(stream, { mimeType: preferredType })
-        : new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
-      };
-      recorder.onstop = () => {
-        clearTimers();
-        setIsRecording(false);
-        stopStream();
-        const blob = new Blob(chunksRef.current, {
-          type: recorder.mimeType || chunksRef.current[0]?.type || "video/webm",
-        });
-        if (blob.size === 0) {
-          setVideoError("No video was recorded. Please try again.");
-          return;
-        }
-        setVideo(blob);
-        setVideoUrl(URL.createObjectURL(blob));
-        setCaptureStatus("Video ready");
-      };
-      recorder.start();
-      setIsRecording(true);
-      setCountdown(10);
-      countdownTimerRef.current = window.setInterval(() => {
-        setCountdown((current) => (current > 1 ? current - 1 : 0));
-      }, 1000);
-      autoStopTimerRef.current = window.setTimeout(finishRecording, 10000);
+      try {
+        const bitmap = await imageCapture.takePhoto();
+        track.stop();
+        stream.getTracks().forEach((t) => t.stop());
+
+        const blob = await new Response(bitmap).blob();
+        const file = new File([blob], `captured-image-${Date.now()}.jpg`, { type: blob.type || "image/jpeg" });
+
+        setImage(file);
+        setImageUrl(URL.createObjectURL(file));
+      } catch {
+        track.stop();
+        stream.getTracks().forEach((t) => t.stop());
+        setImageError("Failed to capture image from camera.");
+      }
     } catch (error) {
-      stopStream();
-      setVideoError(error instanceof Error ? error.message : "Unable to access the camera.");
+      setImageError(error instanceof Error ? error.message : "Unable to access the camera.");
     }
   }
-
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    clearRecordedVideo();
-    setVideo(file);
-    setVideoUrl(URL.createObjectURL(file));
-    setCaptureStatus("Video ready");
+    if (!file.type.startsWith("image/")) {
+      setImageError("Please select an image file.");
+      return;
+    }
+    clearImage();
+    setImage(file);
+    setImageUrl(URL.createObjectURL(file));
+    setImageError(null);
   }
-
   function closeModal() {
-    if (isRecording) finishRecording();
-    clearTimers();
-    stopStream();
+    clearImage();
     onOpenChange(false);
   }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     setNameError(trimmedName ? null : "Item name is required.");
-    setVideoError(video ? null : "Please record or select a video.");
+    setImageError(image ? null : "Please capture or select an image.");
     setSubmitError(null);
-    if (!trimmedName || !video) return;
+    if (!trimmedName || !image) return;
 
     setIsSubmitting(true);
     try {
-      const created = await createItem(trimmedName, video);
+      const created = await createItem(trimmedName, image);
       setItems((current) =>
         [created, ...current.filter((item) => item.id !== created.id)],
       );
       setSuccessMessage(`${trimmedName} was added successfully.`);
       setName("");
-      clearRecordedVideo();
+      clearImage();
       onOpenChange(false);
     } catch (error) {
       setSubmitError(describeCaughtError(error, "Unable to add item"));
@@ -201,7 +138,7 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold">Items</h2>
-          <p className="mt-1 text-sm text-slate-500">Videos submitted for 3D processing.</p>
+          <p className="mt-1 text-sm text-slate-500">Images used for 3D model generation.</p>
         </div>
         <button type="button" onClick={() => onOpenChange(true)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
           Add Item
@@ -228,7 +165,7 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
                 <th className="py-3 pr-4">Item name</th>
-                <th className="px-4 py-3">Video</th>
+                <th className="px-4 py-3">Image</th>
                 <th className="px-4 py-3">Created</th>
                 <th className="pl-4 py-3">3D status</th>
               </tr>
@@ -238,8 +175,8 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
                 <tr key={item.id}>
                   <td className="py-4 pr-4 font-medium">{item.name}</td>
                   <td className="px-4 py-4">
-                    {item.videoUrl ? (
-                      <video src={resolveVideoUrl(item.videoUrl)} controls preload="metadata" className="h-20 w-32 rounded-lg bg-slate-100" />
+                    {item.imageUrl ? (
+                      <img src={resolveImageUrl(item.imageUrl)} alt={`${item.name} preview`} className="h-20 w-32 rounded-lg bg-slate-100 object-cover" />
                     ) : "No preview"}
                   </td>
                   <td className="px-4 py-4 text-slate-600">{new Date(item.createdAt).toLocaleDateString()}</td>
@@ -258,7 +195,7 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
               <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
                 <div>
                   <h2 id="add-item-title" className="text-lg font-semibold">Add Item</h2>
-                  <p className="mt-1 text-sm text-slate-500">Record a short 10-second item video.</p>
+                  <p className="mt-1 text-sm text-slate-500">Capture or upload an item photo for 3D model generation.</p>
                 </div>
                 <button type="button" onClick={closeModal} className="text-slate-400 hover:text-slate-700" aria-label="Close">×</button>
               </div>
@@ -271,38 +208,31 @@ export function ItemsSection({ isOpen, onOpenChange }: ItemsSectionProps) {
                 {nameError && <p className="-mt-4 text-sm text-red-600">{nameError}</p>}
 
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                  Record a <strong>10-second video</strong> orbiting or capturing the item (for example, a burger, pizza, or cold drink) in good lighting. Keep the full item visible and move slowly.
+                  Capture a clear, well-lit photo of your item (for example, a burger, pizza, or cold drink) against a clean background. Keep the full item visible.
                 </div>
 
-                {!videoUrl ? (
+                {!imageUrl ? (
                   <div className="grid gap-3">
-                    {isRecording && (
-                      <div className="relative overflow-hidden rounded-lg bg-black">
-                        <video ref={liveVideoRef} muted playsInline className="h-64 w-full object-contain" />
-                        <span className="absolute right-3 top-3 rounded-full bg-red-600 px-3 py-1 text-sm font-bold text-white">0:{countdown.toString().padStart(2, "0")}</span>
-                      </div>
-                    )}
                     <div className="flex flex-wrap gap-3">
-                      <button type="button" onClick={() => void startRecording()} disabled={isRecording} className="rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-60">
-                        {isRecording ? "Recording..." : "Capture Video"}
+                      <button type="button" onClick={() => void startCameraCapture()} className="rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-600">
+                        Capture Photo
                       </button>
-                      {isRecording && <button type="button" onClick={finishRecording} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">Stop Recording</button>}
                     </div>
                     <div>
-                      <p className="mb-1.5 text-xs text-slate-500">Or choose a video from your device:</p>
-                      <input ref={fileInputRef} type="file" accept="video/*" capture="environment" onChange={handleFileChange} className="block w-full text-sm text-slate-600" />
+                      <p className="mb-1.5 text-xs text-slate-500">Or choose an image from your device:</p>
+                      <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} className="block w-full text-sm text-slate-600" />
                     </div>
                   </div>
                 ) : (
                   <div className="grid gap-3">
-                    <video ref={playbackRef} src={videoUrl} controls playsInline className="max-h-64 w-full rounded-lg bg-black" />
+                    <img src={imageUrl} alt="Item preview" className="max-h-64 w-full rounded-lg bg-black object-contain" />
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm text-emerald-600">{captureStatus}</span>
-                      <button type="button" onClick={clearRecordedVideo} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Re-record</button>
+                      <span className="text-sm text-emerald-600">Image ready</span>
+                      <button type="button" onClick={clearImage} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Re-capture</button>
                     </div>
                   </div>
                 )}
-                {videoError && <p className="text-sm text-red-600">{videoError}</p>}
+                {imageError && <p className="text-sm text-red-600">{imageError}</p>}
               </div>
               <div className="flex justify-end gap-3 border-t border-slate-200 px-6 py-4">
                 <button type="button" onClick={closeModal} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">Cancel</button>

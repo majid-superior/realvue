@@ -4,11 +4,10 @@ export interface BusinessItem {
   id: number;
   businessId: number;
   name: string;
-  videoUrl: string;
-  videoPath: string;
-  videoMimeType: string | null;
-  videoSizeBytes: number | null;
-  videoDurationMs: number | null;
+  imageUrl: string;
+  imagePath: string;
+  imageMimeType: string | null;
+  imageSizeBytes: number | null;
   modelGenerationStatus: string;
   createdAt: string;
   updatedAt: string;
@@ -19,13 +18,13 @@ export async function listItems(): Promise<BusinessItem[]> {
   return Array.isArray(data) ? data : data.items ?? [];
 }
 
-export async function createItem(name: string, video: Blob): Promise<BusinessItem> {
+export async function createItem(name: string, image: File): Promise<BusinessItem> {
   const formData = new FormData();
   formData.append("name", name);
   formData.append(
-    "video",
-    video,
-    video.type.includes("webm") ? "item-video.webm" : "item-video.mp4",
+    "image",
+    image,
+    image.name || "item-image",
   );
 
   const data = await request<{ item?: BusinessItem } | BusinessItem>("/business/item", {
